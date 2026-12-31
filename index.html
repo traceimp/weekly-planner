@@ -86,8 +86,8 @@
   .allday { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 24px;
             gap: 3px 0; padding: 4px 0 6px; min-height: 30px; border-bottom: 1px solid var(--line); }
   .adb { margin: 0 3px; border-radius: 5px; padding: 3px 8px; font-size: 12px; font-weight: 600; white-space: nowrap;
-         overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--c) 65%, var(--text));
-         background: color-mix(in srgb, var(--c) 16%, var(--card)); text-decoration: none; }
+         overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--c) 45%, var(--text)); border-left: 4px solid var(--c);
+         background: color-mix(in srgb, var(--c) var(--m, 24%), var(--card)); text-decoration: none; }
 
   .hours { position: relative; border-bottom: 1px solid var(--line); }
   .hlabel { position: absolute; right: 10px; transform: translateY(-50%); font-size: 11px; color: var(--sub); }
@@ -95,10 +95,10 @@
           background-image: linear-gradient(to bottom, var(--line2) 1px, transparent 1px);
           background-size: 100% var(--h); }
   .evb { position: absolute; border-radius: 6px; padding: 3px 6px; overflow: hidden; cursor: default;
-         background: color-mix(in srgb, var(--c) 14%, var(--card)); border-top: 2px solid var(--c); z-index: 2; }
-  .evb a { display: block; font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--c) 75%, var(--text));
+         background: color-mix(in srgb, var(--c) var(--m, 24%), var(--card)); border-left: 4px solid var(--c); z-index: 2; }
+  .evb a { display: block; font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--c) 45%, var(--text));
            text-decoration: none; line-height: 1.25; word-break: break-all; }
-  .evb .evtime { display: block; font-size: 11px; color: var(--sub); }
+  .evb .evtime { display: block; font-size: 11px; color: color-mix(in srgb, var(--text) 70%, var(--card)); }
   .evb .x { position: absolute; top: 1px; right: 1px; display: none; background: var(--card); border-radius: 4px; }
   .evb:hover .x { display: block; }
   @media (hover: none) { .evb .x { display: block; } }
@@ -116,8 +116,9 @@
   .tday.corner { text-align: left; padding-left: 10px; color: var(--text); font-size: 13px; }
   ul { list-style: none; margin: 0; padding: 0; }
   .task { display: flex; align-items: flex-start; gap: 5px; padding: 3px 6px; margin-bottom: 3px; line-height: 1.35;
-          border-radius: 6px; background: color-mix(in srgb, var(--c, var(--accent)) 13%, var(--card)); }
-  .task.done { background: none; }
+          border-radius: 6px; background: color-mix(in srgb, var(--c, var(--accent)) var(--m, 24%), var(--card));
+          border-left: 4px solid var(--c, var(--accent)); }
+  .task.done { background: none; border-left-color: color-mix(in srgb, var(--c, var(--accent)) 35%, var(--card)); }
   .task input { margin: 2px 0 0; accent-color: var(--c, var(--accent)); flex: none; }
   .task .grow { flex: 1; min-width: 0; word-break: break-all; }
   .task.done .grow { color: var(--done); text-decoration: line-through; }
@@ -245,6 +246,9 @@ const FAMILIES = [
 ].map(([name, colors, words]) => ({ name, colors, words: words.split(' ') }));
 const SHADES = ['기본', '연하게', '진하게', '비슷한 색'];
 const NO_FAMILY = '#7d8590';
+// 연하게·진하게가 칸에서도 구분되도록 배경에 섞는 양을 다르게 한다
+const SHADE_MIX = [24, 13, 44, 24];
+const colorVars = c => { const f = FAMILIES.find(x => x.colors.includes(c)); return `--c:${c};--m:${f ? SHADE_MIX[f.colors.indexOf(c)] : 24}%`; };
 const learned = loadJson('planner_tag_families', {}); // 직접 고른 계열 기억
 // 가장 길게 맞는 단어의 계열을 고른다 ('약속'이 '약'에 걸리지 않도록 한 글자는 똑같을 때만)
 function familyOf(word) {
@@ -456,7 +460,7 @@ const taskSort = (a, b) =>
 
 function taskItem(t, extra = []) {
   const done = t.status === 'completed';
-  return el('li', { class: 'task' + (done ? ' done' : ''), style: `--c:${taskColor(t)}` },
+  return el('li', { class: 'task' + (done ? ' done' : ''), style: colorVars(taskColor(t)) },
     el('input', { type: 'checkbox', checked: done, 'aria-label': '완료', onchange: () => toggleTask(t) }),
     el('span', { class: 'grow' }, t.title),
     el('span', { class: 'acts' }, ...extra,
@@ -553,7 +557,7 @@ function buildBoard() {
   });
   put(el('div', { class: 'allday' }, bars.map(x => el('a', {
     class: 'adb', href: x.e.htmlLink || '#', target: '_blank', rel: 'noopener', title: x.e.summary || '',
-    style: `grid-column:${x.si + 1} / ${x.ei + 1};grid-row:${x.lane + 1};--c:${evColor(x.e)}`,
+    style: `grid-column:${x.si + 1} / ${x.ei + 1};grid-row:${x.lane + 1};${colorVars(evColor(x.e))}`,
   }, x.e.summary || '(제목 없음)'))), 2, '2 / span 7');
 
   // 3행: 시간표
@@ -577,7 +581,7 @@ function buildBoard() {
       const height = Math.max(20, ((Math.max(x.en, x.s + 15) - x.s) / 60) * H - 2);
       col.append(el('div', {
         class: 'evb', title: `${x.e.summary || ''}\n${hm(new Date(x.e.start.dateTime))}–${hm(new Date(x.e.end.dateTime))}`,
-        style: `top:${top}px;height:${height}px;left:calc(${(x.lane / x.n) * 100}% + 2px);width:calc(${100 / x.n}% - 4px);--c:${evColor(x.e)}`,
+        style: `top:${top}px;height:${height}px;left:calc(${(x.lane / x.n) * 100}% + 2px);width:calc(${100 / x.n}% - 4px);${colorVars(evColor(x.e))}`,
       },
         el('a', { href: x.e.htmlLink || '#', target: '_blank', rel: 'noopener' }, x.e.summary || '(제목 없음)'),
         height > 34 ? el('span', { class: 'evtime' }, `${hm(new Date(x.e.start.dateTime))}–${hm(new Date(x.e.end.dateTime))}`) : null,
