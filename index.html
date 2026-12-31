@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>주간 플래너</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root {
+    --bg: #f4f4f6; --card: #ffffff; --line: #ebebef; --line2: #f3f3f6; --text: #1d1d22; --sub: #8c8c96;
+    --accent: #3b82f6; --danger: #e5484d; --done: #b4b4bc; --h: 44px; --label: 104px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141417; --card: #1c1c20; --line: #2d2d33; --line2: #24242a; --text: #ececf0; --sub: #8b8b95;
+            --accent: #6ea2ff; --done: #5c5c66; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: Pretendard, -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13px; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card);
+           color: var(--text); border-radius: 8px; padding: 6px 10px; }
+  button:hover { border-color: var(--sub); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.ghost { border: none; background: none; padding: 0 4px; color: var(--sub); line-height: 1.4; }
+  button.ghost:hover { color: var(--text); }
+
+  header { position: sticky; top: 0; z-index: 20; background: var(--bg); display: flex; align-items: center;
+           gap: 8px; padding: 12px 16px; flex-wrap: wrap; }
+  header .title { flex: 1; min-width: 0; }
+  #weekno { font-size: 11px; color: var(--sub); font-weight: 600; letter-spacing: .03em; }
+  header h1 { font-size: 24px; margin: 0; white-space: nowrap; }
+  .nav { display: flex; gap: 4px; }
+  #status { font-size: 12px; color: var(--sub); }
+
+  main { padding: 0 16px 24px; max-width: 1500px; margin: 0 auto; }
+  .notice { background: var(--card); border-radius: 16px; padding: 24px; text-align: center; line-height: 1.7; color: var(--sub); }
+  .notice code { background: var(--bg); padding: 1px 5px; border-radius: 4px; color: var(--text); }
+
+  .panel { background: var(--card); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; }
+  .panel h2 { font-size: 13px; margin: 0 0 6px; }
+  .panel h3 { font-size: 12px; color: var(--sub); font-weight: 600; margin: 10px 0 4px; }
+  #calPanel .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  #calPanel label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .sw { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid var(--card); background: var(--c);
+        box-shadow: 0 0 0 1px var(--line); flex: none; }
+  .sw.on { box-shadow: 0 0 0 2px var(--text); }
+  .picker { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 6px 0 8px; }
+  .picker input, .tag-add input { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: inherit;
+        background: var(--card); color: var(--text); min-width: 0; }
+  .picker input { width: 92px; }
+  .crow { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .crow label, .crow .grow { flex: 1; min-width: 0; word-break: break-all; }
+  .tag-add { display: flex; gap: 6px; margin: 6px 0; }
+  .tag-add input { flex: 1; }
+  .hint { font-size: 11px; color: var(--sub); line-height: 1.5; margin: 0 0 4px; }
+  .guide { margin: 0 0 8px; }
+  .guide .chips button { display: inline-flex; align-items: center; gap: 5px; }
+  .guide .chips button.first { border-color: var(--text); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chips button { font-size: 12px; padding: 3px 8px; }
+  .bl-head { display: flex; justify-content: space-between; align-items: center; }
+  .bl-head h2 { margin: 0; }
+  #blToggle { border: none; background: none; padding: 4px 0; font-weight: inherit; }
+  #blToggle::before { content: '▾'; display: inline-block; width: 16px; color: var(--sub); }
+  #blToggle[aria-expanded="false"]::before { content: '▸'; }
+  #backlogList:not([hidden]) { margin-top: 6px; }
+  .bl-meta { font-size: 11px; color: var(--sub); margin-left: 4px; white-space: nowrap; }
+  .bl-meta.late { color: var(--danger); }
+
+  /* ===== 보드 ===== */
+  .scroller { overflow-x: auto; background: var(--card); border-radius: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+  .board { position: relative; display: grid; min-width: 900px;
+           grid-template-columns: var(--label) repeat(7, minmax(110px, 1fr)); }
+  .board > * { min-width: 0; }
+
+  .dhead { text-align: center; padding: 12px 4px 8px; }
+  .dhead .dname { font-size: 11px; color: var(--sub); display: block; margin-bottom: 4px; }
+  .dhead.weekend .dname { color: var(--danger); }
+  .dhead .dnum { display: inline-block; font-size: 20px; font-weight: 700; padding: 2px 9px; border-radius: 9px; }
+  .dhead.today .dnum { background: var(--text); color: var(--bg); }
+
+  .rlabel { font-size: 11px; color: var(--sub); padding: 6px 10px; text-align: right; }
+  .allday { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 24px;
+            gap: 3px 0; padding: 4px 0 6px; min-height: 30px; border-bottom: 1px solid var(--line); }
+  .adb { margin: 0 3px; border-radius: 5px; padding: 3px 8px; font-size: 12px; font-weight: 600; white-space: nowrap;
+         overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--c) 65%, var(--text));
+         background: color-mix(in srgb, var(--c) 16%, var(--card)); text-decoration: none; }
+
+  .hours { position: relative; border-bottom: 1px solid var(--line); }
+  .hlabel { position: absolute; right: 10px; transform: translateY(-50%); font-size: 11px; color: var(--sub); }
+  .dcol { position: relative; border-left: 1px solid var(--line2); border-bottom: 1px solid var(--line); cursor: copy;
+          background-image: linear-gradient(to bottom, var(--line2) 1px, transparent 1px);
+          background-size: 100% var(--h); }
+  .evb { position: absolute; border-radius: 6px; padding: 3px 6px; overflow: hidden; cursor: default;
+         background: color-mix(in srgb, var(--c) 14%, var(--card)); border-top: 2px solid var(--c); z-index: 2; }
+  .evb a { display: block; font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--c) 75%, var(--text));
+           text-decoration: none; line-height: 1.25; word-break: break-all; }
+  .evb .evtime { display: block; font-size: 11px; color: var(--sub); }
+  .evb .x { position: absolute; top: 1px; right: 1px; display: none; background: var(--card); border-radius: 4px; }
+  .evb:hover .x { display: block; }
+  @media (hover: none) { .evb .x { display: block; } }
+  .nowline { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); z-index: 3; pointer-events: none; }
+  .nowline::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+
+  .tlabel { display: flex; align-items: flex-start; padding: 8px 10px; font-weight: 700; font-size: 12px;
+            border-bottom: 1px solid var(--line); word-break: break-all; }
+  .tcell { padding: 6px 6px 4px; border-left: 1px solid var(--line2); border-bottom: 1px solid var(--line); min-height: 40px; }
+  .board > .hours, .board > .dcol, .board > .tlabel.last, .board > .tcell.last { border-bottom: none; }
+  .scroller + .scroller { margin-top: 12px; }
+  .tday { text-align: center; padding: 10px 4px 8px; font-size: 12px; font-weight: 600; color: var(--sub); border-bottom: 1px solid var(--line); }
+  .tday.weekend { color: var(--danger); }
+  .tday.today { color: var(--accent); }
+  .tday.corner { text-align: left; padding-left: 10px; color: var(--text); font-size: 13px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .task { display: flex; align-items: flex-start; gap: 5px; padding: 3px 6px; margin-bottom: 3px; line-height: 1.35;
+          border-radius: 6px; background: color-mix(in srgb, var(--c, var(--accent)) 13%, var(--card)); }
+  .task.done { background: none; }
+  .task input { margin: 2px 0 0; accent-color: var(--c, var(--accent)); flex: none; }
+  .task .grow { flex: 1; min-width: 0; word-break: break-all; }
+  .task.done .grow { color: var(--done); text-decoration: line-through; }
+  .task .acts { display: flex; opacity: 0; }
+  .task:hover .acts, .task:focus-within .acts { opacity: 1; }
+  @media (hover: none) { .task .acts { opacity: 1; } }
+  .add-btn { opacity: 0; font-size: 15px; }
+  .tcell:hover .add-btn, .add-btn:focus { opacity: 1; }
+  @media (hover: none) { .add-btn { opacity: .6; } }
+  .cell-input { width: 100%; border: 1px solid var(--accent); border-radius: 6px; padding: 3px 6px; font: inherit;
+                background: var(--card); color: var(--text); outline: none; }
+
+  .today-ring { pointer-events: none; border: 2px solid var(--accent); border-radius: 14px; z-index: 5;
+                background: color-mix(in srgb, var(--accent) 5%, transparent); margin: 4px 0; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text);
+           color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0;
+           pointer-events: none; transition: opacity .2s; max-width: 90vw; z-index: 50; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title"><div id="weekno"></div><h1 id="range"></h1></div>
+  <span id="status"></span>
+  <div class="nav">
+    <button id="prev" aria-label="이전 주">‹</button>
+    <button id="todayBtn">오늘</button>
+    <button id="next" aria-label="다음 주">›</button>
+  </div>
+  <button id="calBtn">보기 설정</button>
+  <button id="auth" class="primary">구글 로그인</button>
+</header>
+<main>
+  <section id="calPanel" class="panel" hidden>
+    <div class="cols">
+      <div><h2>캘린더</h2><div id="calList"></div></div>
+      <div><h2>할 일 목록</h2><div id="listList"></div></div>
+      <div><h2>태그 색</h2><div id="tagList"></div></div>
+    </div>
+  </section>
+  <section id="backlog" class="panel" hidden>
+    <div class="bl-head">
+      <h2><button id="blToggle" aria-expanded="true" aria-controls="backlogList">밀린 할 일 · 날짜 없는 할 일 <span id="blCount"></span></button></h2>
+      <button id="moveAll">밀린 것 모두 오늘로</button>
+    </div>
+    <ul id="backlogList"></ul>
+  </section>
+  <div id="boardWrap"></div>
+</main>
+<div id="toast"></div>
+
+<!-- 클라이언트 ID는 config.js에 넣어요. index.html을 새 버전으로 바꿔도 다시 넣을 필요가 없어요. -->
+<script src="config.js"></script>
+<script>
+const CONFIG = Object.assign({ CLIENT_ID: '', CALENDAR_ID: 'primary' }, window.PLANNER_CONFIG || {});
+const SCOPES = [
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  'https://www.googleapis.com/auth/tasks',
+].join(' ');
+const CAL_BASE = 'https://www.googleapis.com/calendar/v3';
+const TASK_BASE = 'https://tasks.googleapis.com/tasks/v1';
+const calUrl = id => `${CAL_BASE}/calendars/${encodeURIComponent(id)}/events`;
+const tasksUrl = id => `${TASK_BASE}/lists/${encodeURIComponent(id)}/tasks`;
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const WD = ['월', '화', '수', '목', '금', '토', '일'];
+const H = 44; // 1시간 높이(px)
+
+// ---------- 날짜 유틸 ----------
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const mondayOf = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); return addDays(x, -((x.getDay() + 6) % 7)); };
+const isoWeek = monday => { const th = addDays(monday, 3); const jan4 = new Date(th.getFullYear(), 0, 4);
+  return 1 + Math.round((th - mondayOf(jan4)) / (7 * 864e5)); };
+const dayDiff = (a, b) => Math.round((a - b) / 864e5);
+const localDT = d => `${ymd(d)}T${hm(d)}:00`;
+const dueYmd = t => (t.due ? t.due.slice(0, 10) : null);
+const dueStr = key => `${key}T00:00:00.000Z`;
+const md = s => { const d = parseYmd(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
+
+// ---------- 상태 ----------
+let weekStart = mondayOf(new Date());
+let events = [], calendars = [], taskLists = [], tasks = [];
+let accessToken = null, tokenClient = null, loadSeq = 0;
+
+function loadSet(key) { try { return new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch (e) { return new Set(); } }
+function saveSet(key, set) { try { localStorage.setItem(key, JSON.stringify([...set])); } catch (e) {} }
+const hiddenCals = loadSet('planner_hidden_cals');
+const hiddenLists = loadSet('planner_hidden_lists');
+let backlogOpen = true; // 기본은 펼침, 마지막 상태를 기억
+try { backlogOpen = localStorage.getItem('planner_backlog_open') !== '0'; } catch (e) {}
+
+// ---------- 색 ----------
+const PALETTE = [['파랑', '#3b82f6'], ['초록', '#22a06b'], ['주황', '#f08c2e'], ['보라', '#8b5cf6'], ['분홍', '#e0569b'],
+  ['청록', '#14a3a8'], ['빨강', '#e5484d'], ['노랑', '#d9a90b'], ['갈색', '#a0714f'], ['회색', '#7d8590']];
+// 구글 캘린더에서 일정마다 고르는 색 (colorId 1~11)
+const EVENT_COLORS = ['', '#7986cb', '#33b679', '#8e24aa', '#e67c73', '#f6bf26', '#f4511e', '#039be5', '#616161', '#3f51b5', '#0b8043', '#d50000'];
+function parseHex(v) {
+  let h = String(v || '').trim().replace(/^#/, '').toLowerCase();
+  if (/^[0-9a-f]{3}$/.test(h)) h = [...h].map(c => c + c).join('');
+  return /^[0-9a-f]{6}$/.test(h) ? '#' + h : null;
+}
+function loadJson(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; } }
+function saveJson(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+const savedTags = loadJson('planner_tags', []);
+let tags = (Array.isArray(savedTags) ? savedTags : []).filter(t => t && typeof t.word === 'string' && t.word && parseHex(t.color));
+const listColors = loadJson('planner_list_colors', {});
+// 위에 있는 태그부터 확인해서 제목에 단어가 들어 있으면 그 색을 쓴다
+const tagColor = title => { const s = (title || '').toLowerCase(); return tags.find(t => s.includes(t.word.toLowerCase()))?.color; };
+const listColor = l => parseHex(listColors[l.id]) || PALETTE[Math.max(0, taskLists.findIndex(x => x.id === l.id)) % PALETTE.length][1];
+// 태그 색 추천: [계열, 색(기본·연하게·진하게·비슷한 색), 알아보는 단어]
+const FAMILIES = [
+  ['건강', ['#e5484d', '#f28b8e', '#b0282f', '#e8705a'], '병원 진료 약 약국 피부과 치과 내과 안과 정신과 한의원 검진 검사 건강 운동 헬스 필라테스 요가 예방접종 상담치료'],
+  ['수업', ['#8b5cf6', '#b79cf7', '#6335c9', '#a855c7'], '수업 과외 보강 학생 파이썬 python js 자바 자바스크립트 javascript html css c언어 코딩 컴퓨터 정처기 자격증 교안 수강생'],
+  ['돈', ['#22a06b', '#74c69d', '#15704a', '#6da32f'], '결제 입금 송금 이체 구독 카드 세금 보험 월세 관리비 공과금 환불 정산 급여 월급 납부 적금'],
+  ['서평·활동', ['#f08c2e', '#f7b267', '#c2621a', '#e2a313'], '서평 서평단 챌린지 체험단 리뷰 후기 이벤트 응모 두잇 블로그 포스팅 서포터즈'],
+  ['배움', ['#3b82f6', '#8ab4f8', '#1f5cc4', '#2f9fe0'], '인프런 강의 웨비나 독서 공부 스터디 세미나 특강 책 완독 시험 영어'],
+  ['집안일', ['#14a3a8', '#6fcacd', '#0b7378', '#2bb596'], '청소 교체 필터 장보기 사료 빨래 세탁 설거지 분리수거 정리 택배 쓰레기 반려동물 화분'],
+  ['약속·기념일', ['#e0569b', '#f09cc4', '#ad2f6f', '#d66bd0'], '생일 약속 모임 여행 기념일 결혼 결혼식 경조사 데이트 가족 친구 선물 식사'],
+  ['업무', ['#a0714f', '#c9a285', '#75492b', '#8c8458'], '점검 회의 마감 제출 업무 미팅 보고 보고서 출장 면접 서류 계약'],
+].map(([name, colors, words]) => ({ name, colors, words: words.split(' ') }));
+const SHADES = ['기본', '연하게', '진하게', '비슷한 색'];
+const NO_FAMILY = '#7d8590';
+const learned = loadJson('planner_tag_families', {}); // 직접 고른 계열 기억
+// 가장 길게 맞는 단어의 계열을 고른다 ('약속'이 '약'에 걸리지 않도록 한 글자는 똑같을 때만)
+function familyOf(word) {
+  const w = word.trim().toLowerCase();
+  const mine = FAMILIES.find(f => f.name === learned[w]);
+  if (mine || !w) return mine || null;
+  let best = null, len = 0;
+  for (const f of FAMILIES) for (const k of f.words)
+    if ((w === k || (k.length > 1 && w.includes(k))) && k.length > len) { best = f; len = k.length; }
+  return best;
+}
+
+const $ = s => document.querySelector(s);
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c);
+  return e;
+}
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+const setStatus = s => { $('#status').textContent = s; };
+
+// ---------- 설정 확인 ----------
+function configProblem() {
+  const id = CONFIG.CLIENT_ID || '';
+  if (!window.PLANNER_CONFIG) return 'index.html과 같은 폴더에 config.js 파일이 있어야 해요.';
+  if (!id || id.includes('여기에')) return 'config.js의 CLIENT_ID에 구글 OAuth 클라이언트 ID를 넣어주세요.';
+  if (id.split('.apps.googleusercontent.com').length > 2) return 'CLIENT_ID 끝에 .apps.googleusercontent.com이 두 번 붙어 있어요. 하나를 지워주세요.';
+  if (!id.endsWith('.apps.googleusercontent.com') || /\s/.test(id)) return 'CLIENT_ID 형식이 이상해요. 공백 없이 .apps.googleusercontent.com으로 끝나야 해요.';
+  return null;
+}
+
+// ---------- 로그인 ----------
+function loadToken() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem('planner_token') || 'null');
+    if (t && t.exp > Date.now() && t.scope === SCOPES) accessToken = t.v;
+  } catch (e) {}
+}
+function saveToken(v, sec) {
+  accessToken = v;
+  try { sessionStorage.setItem('planner_token', JSON.stringify({ v, scope: SCOPES, exp: Date.now() + (sec - 60) * 1000 })); } catch (e) {}
+}
+function clearToken() { accessToken = null; try { sessionStorage.removeItem('planner_token'); } catch (e) {} }
+function updateAuthBtn() {
+  const b = $('#auth');
+  b.textContent = accessToken ? '로그아웃' : '구글 로그인';
+  b.className = accessToken ? '' : 'primary';
+}
+function initAuth() {
+  if (configProblem()) return;
+  if (!window.google?.accounts?.oauth2) return setTimeout(initAuth, 200);
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CONFIG.CLIENT_ID,
+    scope: SCOPES,
+    callback: r => {
+      if (r.error) { toast('로그인 실패: ' + r.error); return; }
+      saveToken(r.access_token, Number(r.expires_in) || 3600);
+      updateAuthBtn(); load();
+    },
+    error_callback: e => toast('로그인 창이 닫혔어요' + (e?.type ? ` (${e.type})` : '')),
+  });
+}
+$('#auth').addEventListener('click', () => {
+  if (accessToken) {
+    try { google.accounts.oauth2.revoke(accessToken, () => {}); } catch (e) {}
+    clearToken(); events = []; tasks = []; calendars = []; taskLists = [];
+    $('#calPanel').hidden = true; updateAuthBtn(); render();
+    return;
+  }
+  const p = configProblem();
+  if (p) { toast(p); return; }
+  if (!tokenClient) { toast('구글 로그인 모듈을 불러오는 중이에요. 잠시 후 다시 눌러주세요'); return; }
+  tokenClient.requestAccessToken({ prompt: '' });
+});
+
+// ---------- API ----------
+async function api(url, opt = {}) {
+  if (!accessToken) throw new Error('NO_AUTH');
+  const res = await fetch(url, {
+    ...opt,
+    headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json', ...(opt.headers || {}) },
+  });
+  if (res.status === 401) {
+    clearToken(); updateAuthBtn(); render();
+    toast('로그인이 만료됐어요. 다시 로그인해 주세요');
+    throw new Error('NO_AUTH');
+  }
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
+  return res.status === 204 ? null : res.json();
+}
+async function fetchAll(base, params) {
+  let out = [], pageToken;
+  do {
+    const q = new URLSearchParams(params);
+    if (pageToken) q.set('pageToken', pageToken);
+    const r = await api(`${base}?${q}`);
+    out = out.concat(r.items || []);
+    pageToken = r.nextPageToken;
+  } while (pageToken && out.length < 2000);
+  return out;
+}
+const fail = e => { if (e.message !== 'NO_AUTH') toast('오류: ' + e.message); };
+const soft = label => err => { if (err.message === 'NO_AUTH') throw err; console.warn(label, err); return []; };
+
+async function load() {
+  render();
+  if (!accessToken) return;
+  const seq = ++loadSeq;
+  const start = weekStart, end = addDays(weekStart, 7);
+  setStatus('불러오는 중…');
+  try {
+    const [cals, lists] = await Promise.all([
+      fetchAll(`${CAL_BASE}/users/me/calendarList`, { maxResults: '250' }).catch(e => {
+        if (e.message === 'NO_AUTH') throw e;
+        toast('캘린더 목록을 못 불러왔어요. 로그아웃 후 다시 로그인해 주세요');
+        return [{ id: CONFIG.CALENDAR_ID, summary: '기본 캘린더', primary: true, accessRole: 'owner', backgroundColor: '#3b82f6' }];
+      }),
+      fetchAll(`${TASK_BASE}/users/@me/lists`, { maxResults: '100' }),
+    ]);
+    const visCals = cals.filter(c => !hiddenCals.has(c.id));
+    const visLists = lists.filter(l => !hiddenLists.has(l.id));
+    const evParams = { timeMin: start.toISOString(), timeMax: end.toISOString(),
+                       singleEvents: 'true', orderBy: 'startTime', maxResults: '250' };
+    const [evArrs, taskArrs] = await Promise.all([
+      Promise.all(visCals.map(c => fetchAll(calUrl(c.id), evParams)
+        .then(list => list.map(e => ({ ...e, _cal: c }))).catch(soft(c.summary)))),
+      Promise.all(visLists.map(l => Promise.all([
+        fetchAll(tasksUrl(l.id), { showCompleted: 'false', maxResults: '100' }),
+        fetchAll(tasksUrl(l.id), { showCompleted: 'true', showHidden: 'true',
+                                   dueMin: dueStr(ymd(start)), dueMax: dueStr(ymd(end)), maxResults: '100' }),
+      ]).then(([a, b]) => {
+        const m = new Map();
+        [...a, ...b].forEach(t => { if (t.title && !t.deleted) m.set(t.id, { ...t, _list: l }); });
+        return [...m.values()];
+      }).catch(soft(l.title)))),
+    ]);
+    if (seq !== loadSeq) return;
+    calendars = cals; taskLists = lists;
+    events = evArrs.flat().filter(e => e.status !== 'cancelled');
+    tasks = taskArrs.flat();
+  } catch (e) { fail(e); }
+  finally { if (seq === loadSeq) { setStatus(''); render(); } }
+}
+
+// ---------- 할 일 조작 ----------
+const putTask = (r, list) => { tasks = tasks.filter(x => x.id !== r.id).concat({ ...r, _list: list }); };
+const taskUrl = t => `${tasksUrl(t._list.id)}/${t.id}`;
+
+async function toggleTask(t) {
+  const done = t.status !== 'completed';
+  try {
+    const r = await api(taskUrl(t), { method: 'PATCH',
+      body: JSON.stringify(done ? { status: 'completed' } : { status: 'needsAction', completed: null }) });
+    putTask(r, t._list); render();
+  } catch (e) { fail(e); }
+}
+async function moveTask(t, key) {
+  try {
+    const r = await api(taskUrl(t), { method: 'PATCH', body: JSON.stringify({ due: dueStr(key) }) });
+    putTask(r, t._list); render();
+  } catch (e) { fail(e); }
+}
+async function deleteTask(t) {
+  if (!confirm(`'${t.title}' 할 일을 삭제할까요?`)) return;
+  try {
+    await api(taskUrl(t), { method: 'DELETE' });
+    tasks = tasks.filter(x => x.id !== t.id); render();
+  } catch (e) { fail(e); }
+}
+async function addTask(title, key, list) {
+  const r = await api(tasksUrl(list.id), { method: 'POST', body: JSON.stringify({ title, due: dueStr(key) }) });
+  putTask(r, list);
+}
+
+// ---------- 일정 조작 ----------
+const primaryCal = () => calendars.find(c => c.primary) || { id: CONFIG.CALENDAR_ID, accessRole: 'owner', backgroundColor: '#3b82f6' };
+const writable = e => ['owner', 'writer'].includes(e._cal?.accessRole);
+
+async function addEvent(title, s, e) {
+  const cal = primaryCal();
+  const r = await api(calUrl(cal.id), { method: 'POST', body: JSON.stringify({
+    summary: title,
+    start: { dateTime: localDT(s), timeZone: TZ },
+    end: { dateTime: localDT(e), timeZone: TZ },
+  }) });
+  events.push({ ...r, _cal: cal });
+}
+async function deleteEvent(ev) {
+  if (!confirm(`'${ev.summary || '(제목 없음)'}' 일정을 구글 캘린더에서 삭제할까요?`)) return;
+  try {
+    await api(`${calUrl(ev._cal.id)}/${encodeURIComponent(ev.id)}`, { method: 'DELETE' });
+    events = events.filter(x => x !== ev); render();
+  } catch (e) { fail(e); }
+}
+
+// ---------- 화면 조각 ----------
+const evColor = e => tagColor(e.summary) || EVENT_COLORS[e.colorId] || e._cal?.backgroundColor || 'var(--accent)';
+const taskColor = t => tagColor(t.title) || listColor(t._list);
+const taskSort = (a, b) =>
+  (a.status === 'completed') - (b.status === 'completed') || (a.position || '').localeCompare(b.position || '');
+
+function taskItem(t, extra = []) {
+  const done = t.status === 'completed';
+  return el('li', { class: 'task' + (done ? ' done' : ''), style: `--c:${taskColor(t)}` },
+    el('input', { type: 'checkbox', checked: done, 'aria-label': '완료', onchange: () => toggleTask(t) }),
+    el('span', { class: 'grow' }, t.title),
+    el('span', { class: 'acts' }, ...extra,
+      el('button', { class: 'ghost', title: '삭제', onclick: () => deleteTask(t) }, '×')));
+}
+
+// 겹치는 일정을 옆으로 나란히 배치
+function layoutDay(items) {
+  items.sort((a, b) => a.s - b.s || b.en - a.en);
+  let cluster = [], laneEnds = [], clusterEnd = -1;
+  const flush = () => { cluster.forEach(x => { x.n = laneEnds.length; }); cluster = []; laneEnds = []; clusterEnd = -1; };
+  for (const x of items) {
+    if (cluster.length && x.s >= clusterEnd) flush();
+    let lane = laneEnds.findIndex(end => end <= x.s);
+    if (lane < 0) { lane = laneEnds.length; laneEnds.push(x.en); } else laneEnds[lane] = x.en;
+    x.lane = lane; cluster.push(x); clusterEnd = Math.max(clusterEnd, x.en);
+  }
+  flush();
+  return items;
+}
+
+function inlineAdd(btn, onSave) {
+  const inp = el('input', { class: 'cell-input', placeholder: '입력 후 Enter' });
+  btn.replaceWith(inp); inp.focus();
+  let done = false;
+  const finish = async save => {
+    if (done) return; done = true;
+    const v = inp.value.trim();
+    if (save && v) { inp.disabled = true; try { await onSave(v); } catch (e) { fail(e); } }
+    render();
+  };
+  inp.addEventListener('keydown', e => {
+    if (e.isComposing) return; // 한글 조합 중 Enter 무시
+    if (e.key === 'Enter') finish(true);
+    if (e.key === 'Escape') finish(false);
+  });
+  inp.addEventListener('blur', () => finish(true));
+}
+
+// ---------- 보드 ----------
+const weekDays = () => [...Array(7)].map((_, i) => { const d = addDays(weekStart, i); return { d, key: ymd(d), i }; });
+function makeBoard(rows) {
+  const board = el('div', { class: 'board' });
+  board.style.gridTemplateRows = Array(rows).fill('auto').join(' ');
+  const put = (node, row, col) => { node.style.gridRow = row; node.style.gridColumn = col; board.append(node); return node; };
+  return { board, put };
+}
+
+// 날짜 위에 보이는 요일별 할 일 (목록 하나 = 줄 하나)
+function buildTasks() {
+  const visLists = taskLists.filter(l => !hiddenLists.has(l.id));
+  if (!visLists.length) return null;
+  const todayKey = ymd(new Date()), days = weekDays();
+  const { board, put } = makeBoard(1 + visLists.length);
+  put(el('div', { class: 'tday corner' }, '할 일'), 1, 1);
+  days.forEach(({ key, i }) => put(el('div', { class: 'tday' + (i >= 5 ? ' weekend' : '') + (key === todayKey ? ' today' : '') },
+    `${md(key)} (${WD[i]})${key === todayKey ? ' 오늘' : ''}`), 1, i + 2));
+  visLists.forEach((list, li) => {
+    const row = 2 + li, last = li === visLists.length - 1 ? ' last' : '';
+    put(el('div', { class: 'tlabel' + last }, list.title), row, 1);
+    days.forEach(({ key, i }) => {
+      const mine = tasks.filter(t => t._list.id === list.id && dueYmd(t) === key).sort(taskSort);
+      const addBtn = el('button', { class: 'ghost add-btn', title: '할 일 추가' }, '+');
+      addBtn.addEventListener('click', () => inlineAdd(addBtn, v => addTask(v, key, list)));
+      put(el('div', { class: 'tcell' + last },
+        el('ul', {}, mine.map(t => taskItem(t, t.status === 'completed' ? [] :
+          [el('button', { class: 'ghost', title: '다음 날로', onclick: () => moveTask(t, ymd(addDays(parseYmd(key), 1))) }, '→')]))),
+        addBtn), row, i + 2);
+    });
+  });
+  return el('div', { class: 'scroller' }, board);
+}
+
+function buildBoard() {
+  const todayKey = ymd(new Date()), days = weekDays();
+  const { board, put } = makeBoard(3);
+
+  // 1행: 요일
+  put(el('div'), 1, 1);
+  days.forEach(({ d, key, i }) => put(el('div', { class: 'dhead' + (key === todayKey ? ' today' : '') + (i >= 5 ? ' weekend' : '') },
+    el('span', { class: 'dname' }, WD[i]), el('span', { class: 'dnum' }, String(d.getDate()))), 1, i + 2));
+
+  // 2행: 종일 일정 (여러 날짜에 걸친 막대)
+  put(el('div', { class: 'rlabel' }, '종일'), 2, 1);
+  const bars = events.filter(e => e.start.date).map(e => ({
+    e, si: Math.max(0, dayDiff(parseYmd(e.start.date), weekStart)),
+    ei: Math.min(7, dayDiff(parseYmd(e.end.date), weekStart)),
+  })).filter(x => x.ei > x.si).sort((a, b) => a.si - b.si || (b.ei - b.si) - (a.ei - a.si));
+  const laneEnd = [];
+  bars.forEach(x => {
+    let lane = laneEnd.findIndex(end => end <= x.si);
+    if (lane < 0) { lane = laneEnd.length; laneEnd.push(x.ei); } else laneEnd[lane] = x.ei;
+    x.lane = lane;
+  });
+  put(el('div', { class: 'allday' }, bars.map(x => el('a', {
+    class: 'adb', href: x.e.htmlLink || '#', target: '_blank', rel: 'noopener', title: x.e.summary || '',
+    style: `grid-column:${x.si + 1} / ${x.ei + 1};grid-row:${x.lane + 1};--c:${evColor(x.e)}`,
+  }, x.e.summary || '(제목 없음)'))), 2, '2 / span 7');
+
+  // 3행: 시간표
+  const timed = events.filter(e => e.start.dateTime).map(e => {
+    const s = new Date(e.start.dateTime), en = new Date(e.end.dateTime);
+    return { e, key: ymd(s), s: s.getHours() * 60 + s.getMinutes(),
+             en: ymd(en) === ymd(s) ? en.getHours() * 60 + en.getMinutes() : 24 * 60 };
+  });
+  let startH = 8, endH = 20;
+  timed.forEach(x => { startH = Math.min(startH, Math.floor(x.s / 60)); endH = Math.max(endH, Math.ceil(x.en / 60)); });
+  endH = Math.min(24, Math.max(endH, startH + 1));
+  const gridH = (endH - startH) * H;
+
+  const labels = put(el('div', { class: 'hours', style: `height:${gridH}px` }), 3, 1);
+  for (let h = startH + 1; h < endH; h++) labels.append(el('span', { class: 'hlabel', style: `top:${(h - startH) * H}px` }, `${h}시`));
+
+  days.forEach(({ d, key, i }) => {
+    const col = put(el('div', { class: 'dcol', style: `height:${gridH}px`, title: '빈 곳을 누르면 일정 추가' }), 3, i + 2);
+    layoutDay(timed.filter(x => x.key === key)).forEach(x => {
+      const top = (x.s / 60 - startH) * H;
+      const height = Math.max(20, ((Math.max(x.en, x.s + 15) - x.s) / 60) * H - 2);
+      col.append(el('div', {
+        class: 'evb', title: `${x.e.summary || ''}\n${hm(new Date(x.e.start.dateTime))}–${hm(new Date(x.e.end.dateTime))}`,
+        style: `top:${top}px;height:${height}px;left:calc(${(x.lane / x.n) * 100}% + 2px);width:calc(${100 / x.n}% - 4px);--c:${evColor(x.e)}`,
+      },
+        el('a', { href: x.e.htmlLink || '#', target: '_blank', rel: 'noopener' }, x.e.summary || '(제목 없음)'),
+        height > 34 ? el('span', { class: 'evtime' }, `${hm(new Date(x.e.start.dateTime))}–${hm(new Date(x.e.end.dateTime))}`) : null,
+        writable(x.e) ? el('button', { class: 'ghost x', title: '삭제', onclick: ev => { ev.stopPropagation(); deleteEvent(x.e); } }, '×') : null));
+    });
+    if (key === todayKey) {
+      const now = new Date(), m = now.getHours() * 60 + now.getMinutes();
+      if (m >= startH * 60 && m < endH * 60) col.append(el('div', { class: 'nowline', style: `top:${(m / 60 - startH) * H}px` }));
+    }
+    col.addEventListener('click', async ev => {
+      if (ev.target !== col) return;
+      const mins = startH * 60 + Math.floor((ev.offsetY / H) * 2) * 30;
+      const s = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(mins / 60), mins % 60);
+      const title = prompt(`${md(key)} ${hm(s)}부터 1시간 일정\n제목을 입력하세요`);
+      if (!title || !title.trim()) return;
+      try { await addEvent(title.trim(), s, new Date(s.getTime() + 3600000)); render(); } catch (e) { fail(e); }
+    });
+  });
+
+  // 오늘 열 테두리
+  const ti = days.findIndex(x => x.key === todayKey);
+  if (ti >= 0) put(el('div', { class: 'today-ring' }), '1 / -1', ti + 2);
+
+  return el('div', { class: 'scroller' }, board);
+}
+
+// 색 버튼을 누르면 줄 아래에 기본 색과 색 코드 입력칸을 펼친다
+function colorButton(name, color, onPick, family) {
+  const choices = [...(family ? family.colors.map((c, i) => [`${family.name} ${SHADES[i]}`, c]) : []),
+    ...PALETTE.filter(([, c]) => !family?.colors.includes(c))];
+  const btn = el('button', { class: 'sw', style: `--c:${color}`, title: '색 바꾸기', 'aria-label': `${name} 색 바꾸기`, onclick: () => {
+    const row = btn.closest('.crow'), wasOpen = row.nextElementSibling?.classList.contains('picker');
+    document.querySelectorAll('.picker').forEach(p => p.remove());
+    if (wasOpen) return;
+    const inp = el('input', { type: 'text', placeholder: '#색 코드', 'aria-label': '색 코드', maxlength: '7',
+      value: choices.some(([, c]) => c === color) ? '' : color });
+    const apply = () => { const c = parseHex(inp.value); if (c) onPick(c); else toast('색 코드는 #3b82f6처럼 입력해 주세요'); };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) apply(); });
+    row.after(el('div', { class: 'picker' },
+      choices.map(([n, c]) => el('button', { class: 'sw' + (c === color ? ' on' : ''), style: `--c:${c}`, title: n, 'aria-label': n, onclick: () => onPick(c) })),
+      inp, el('button', { onclick: apply }, '적용')));
+  } });
+  return btn;
+}
+function renderTags(focusInput) {
+  const update = () => { saveJson('planner_tags', tags); renderTags(); render(); };
+  const add = (v, color) => {
+    const word = v.trim();
+    if (!word) return;
+    if (tags.some(t => t.word.toLowerCase() === word.toLowerCase())) { toast('이미 있는 태그예요'); return; }
+    color = color || familyOf(word)?.colors[0];
+    if (!color) { inp.value = word; showGuide(); inp.focus(); toast('어느 계열인지 골라 주세요'); return; }
+    tags.push({ word, color });
+    saveJson('planner_tags', tags); renderTags(true); render();
+  };
+  const inp = el('input', { type: 'text', placeholder: '예: 서평단', 'aria-label': '태그 단어', maxlength: '30' });
+  const guide = el('div', { class: 'guide' });
+  const dot = c => el('span', { class: 'dot', style: `background:${c}` });
+  // 입력한 단어의 계열을 찾아 색을 추천하고, 모르는 단어면 계열을 고르게 한다
+  function showGuide(choose) {
+    const word = inp.value.trim(), f = familyOf(word);
+    if (!word) { guide.replaceChildren(); return; }
+    if (f && !choose) {
+      guide.replaceChildren(
+        el('p', { class: 'hint' }, `${f.name} 계열이에요. Enter를 누르면 기본 색으로 들어가요.`),
+        el('div', { class: 'chips' }, f.colors.map((c, i) => {
+          const used = tags.filter(t => t.color === c).map(t => t.word);
+          return el('button', { class: i ? '' : 'first', onclick: () => add(word, c) }, dot(c), SHADES[i] + (used.length ? ` · ${used.join(', ')}` : ''));
+        }), el('button', { onclick: () => showGuide(true) }, '다른 계열')));
+      return;
+    }
+    guide.replaceChildren(
+      el('p', { class: 'hint' }, choose ? '어느 계열로 바꿀까요?' : '처음 보는 단어예요. 어느 계열인가요?'),
+      el('div', { class: 'chips' }, FAMILIES.map(x => el('button', { onclick: () => {
+        learned[word.toLowerCase()] = x.name; saveJson('planner_tag_families', learned); showGuide(); inp.focus();
+      } }, dot(x.colors[0]), x.name)), el('button', { onclick: () => add(word, NO_FAMILY) }, dot(NO_FAMILY), '계열 없음')));
+  }
+  inp.addEventListener('input', () => showGuide());
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) add(inp.value); });
+  // 이번 주 제목에 있는 [단어]를 추천 (숫자로 시작하는 [4/8] 같은 것은 제외)
+  const found = [...new Set([...events.map(e => e.summary), ...tasks.map(t => t.title)]
+    .flatMap(s => [...(s || '').matchAll(/\[([^\[\]]{1,20})\]/g)].map(m => m[1].trim())))]
+    .filter(w => w && !/^\d/.test(w) && !tagColor(w)).slice(0, 8);
+  $('#tagList').replaceChildren(
+    el('p', { class: 'hint' }, '제목에 이 단어가 있으면 같은 색으로 보여요. 여러 개가 맞으면 위에 있는 태그 색을 써요.'),
+    ...tags.map(t => el('div', { class: 'crow' },
+      colorButton(t.word, t.color, c => { t.color = c; update(); }, familyOf(t.word)),
+      el('span', { class: 'grow' }, t.word),
+      el('button', { class: 'ghost', title: '태그 삭제', 'aria-label': `${t.word} 태그 삭제`, onclick: () => { tags = tags.filter(x => x !== t); update(); } }, '×'))),
+    el('div', { class: 'tag-add' }, inp, el('button', { onclick: () => add(inp.value) }, '추가')), guide,
+    ...(found.length ? [el('p', { class: 'hint' }, '이번 주 제목에서 찾은 단어'),
+      el('div', { class: 'chips' }, found.map(w => el('button', { onclick: () => add(w) }, '+ ' + w)))] : []));
+  if (focusInput) inp.focus();
+}
+
+function renderPanel() {
+  const row = (item, hidden, setKey, label, color) => el('label', {},
+    el('input', { type: 'checkbox', checked: !hidden.has(item.id), onchange: ev => {
+      if (ev.target.checked) hidden.delete(item.id); else hidden.add(item.id);
+      saveSet(setKey, hidden); load();
+    } }),
+    color ? el('span', { class: 'dot', style: `background:${color}` }) : null,
+    el('span', {}, label));
+  $('#calList').replaceChildren(...[...calendars].sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0))
+    .map(c => row(c, hiddenCals, 'planner_hidden_cals', c.summaryOverride || c.summary || c.id, c.backgroundColor)));
+  $('#listList').replaceChildren(...taskLists.map(l => el('div', { class: 'crow' },
+    colorButton(l.title, listColor(l), c => { listColors[l.id] = c; saveJson('planner_list_colors', listColors); renderPanel(); render(); }),
+    row(l, hiddenLists, 'planner_hidden_lists', l.title))));
+}
+
+function render() {
+  const end = addDays(weekStart, 6);
+  $('#range').textContent = `${weekStart.getMonth() + 1}월 ${weekStart.getDate()}일 – ${end.getMonth() === weekStart.getMonth() ? '' : end.getMonth() + 1 + '월 '}${end.getDate()}일`;
+  $('#weekno').textContent = `${isoWeek(weekStart)}주차 · ${addDays(weekStart, 3).getFullYear()}`;
+  const wrap = $('#boardWrap');
+  const problem = configProblem();
+  if (problem || !accessToken) {
+    $('#backlog').hidden = true;
+    wrap.replaceChildren(el('div', { class: 'notice' }, problem || '오른쪽 위 ‘구글 로그인’을 누르면 캘린더 일정과 할 일을 불러와요.'));
+    return;
+  }
+
+  const todayKey = ymd(new Date());
+  const pending = tasks.filter(t => t.status !== 'completed' && (!t.due || dueYmd(t) < todayKey))
+    .sort((a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || (dueYmd(a) || '').localeCompare(dueYmd(b) || ''));
+  $('#backlog').hidden = !pending.length;
+  $('#moveAll').hidden = !backlogOpen || !pending.some(t => t.due);
+  $('#blToggle').setAttribute('aria-expanded', String(backlogOpen));
+  $('#blCount').textContent = `${pending.length}개`;
+  $('#backlogList').hidden = !backlogOpen;
+  $('#backlogList').replaceChildren(...pending.map(t => {
+    const li = taskItem(t, [el('button', { class: 'ghost', onclick: () => moveTask(t, todayKey) }, '오늘로')]);
+    li.querySelector('.grow').append(
+      el('span', { class: 'bl-meta' }, `· ${t._list.title}`),
+      t.due ? el('span', { class: 'bl-meta late' }, md(dueYmd(t))) : '');
+    return li;
+  }));
+
+  const boards = [buildTasks(), buildBoard()].filter(Boolean);
+  // 화면이 좁아 옆으로 밀 때 할 일과 시간표의 요일을 맞춘다
+  boards.forEach(b => b.addEventListener('scroll', () => boards.forEach(o => { if (o.scrollLeft !== b.scrollLeft) o.scrollLeft = b.scrollLeft; })));
+  wrap.replaceChildren(...boards);
+  if (!$('#calPanel').hidden && !$('#listList .picker')) renderPanel(); // 색 고르는 중에는 닫지 않기
+}
+
+// ---------- 버튼 ----------
+$('#prev').addEventListener('click', () => { weekStart = addDays(weekStart, -7); load(); });
+$('#next').addEventListener('click', () => { weekStart = addDays(weekStart, 7); load(); });
+$('#todayBtn').addEventListener('click', () => { weekStart = mondayOf(new Date()); load(); });
+$('#calBtn').addEventListener('click', () => {
+  if (!accessToken) { toast('먼저 로그인해 주세요'); return; }
+  const p = $('#calPanel'); p.hidden = !p.hidden;
+  if (!p.hidden) { renderPanel(); renderTags(); }
+});
+$('#blToggle').addEventListener('click', () => {
+  backlogOpen = !backlogOpen;
+  try { localStorage.setItem('planner_backlog_open', backlogOpen ? '1' : '0'); } catch (e) {}
+  render();
+});
+$('#moveAll').addEventListener('click', async () => {
+  const todayKey = ymd(new Date());
+  const list = tasks.filter(t => t.status !== 'completed' && t.due && dueYmd(t) < todayKey);
+  for (const t of list) await moveTask(t, todayKey);
+  toast(`${list.length}개를 오늘로 옮겼어요`);
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && accessToken) load(); });
+setInterval(() => { if (accessToken && !document.querySelector('.cell-input')) render(); }, 5 * 60 * 1000); // 현재 시각 선 갱신
+
+loadToken();
+updateAuthBtn();
+initAuth();
+load();
+</script>
+</body>
+</html>
